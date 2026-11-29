@@ -77,6 +77,145 @@ let judgeTeamIndex = 0
 let teacherPanelOpen = false
 let undoHistory = []
 
+// 캐릭터(스킬) 선택: 라운드마다 6장의 카드를 섞어 놓고 모둠이 한 장씩 뒤집는다
+const skillCards = [
+  { name: '저격', img: 'skill-sniper.webp' },
+  { name: '흡수', img: 'skill-absorb.webp' },
+  { name: '힐러', img: 'skill-healer.webp' },
+  { name: '충격파', img: 'skill-shockwave.webp' },
+  { name: '폭주', img: 'skill-rampage.webp' },
+  { name: '현자의 속삭임', img: 'skill-sage.webp' },
+]
+const charRounds = {}
+let charView = null // null: 퀴즈 화면, 0: 라운드 고르기, 1~4: 해당 라운드 카드
+let justFlipped = null
+
+function randomInt(max) {
+  const buffer = new Uint32Array(1)
+  crypto.getRandomValues(buffer)
+  return buffer[0] % max
+}
+
+// 무작위로 섞되, 이전 라운드와 같은 자리에 같은 캐릭터가 오지 않게 한다
+function shuffleCards(previousOrder) {
+  const order = skillCards.map((_, index) => index)
+  do {
+    for (let i = order.length - 1; i > 0; i -= 1) {
+      const j = randomInt(i + 1)
+      ;[order[i], order[j]] = [order[j], order[i]]
+    }
+  } while (previousOrder && order.some((card, pos) => card === previousOrder[pos]))
+  return order
+}
+
+function pickOrder(roundNumber) {
+  const teams = Array.from({ length: teamCount }, (_, i) => i)
+  return roundNumber % 2 === 1 ? teams : teams.reverse()
+}
+
+function charRound(roundNumber) {
+  if (!charRounds[roundNumber]) {
+    charRounds[roundNumber] = {
+      order: shuffleCards(charRounds[roundNumber - 1]?.order),
+      picks: Array(skillCards.length).fill(null),
+    }
+  }
+  return charRounds[roundNumber]
+}
+
+function nextPicker(roundNumber) {
+  const { picks } = charRound(roundNumber)
+  return pickOrder(roundNumber).find((team) => !picks.includes(team))
+}
+
+function enterCharRound(roundNumber) {
+  const isNew = !charRounds[roundNumber]
+  charRound(roundNumber)
+  if (round !== roundNumber) {
+    round = roundNumber
+    skillsUsed.clear()
+    currentTeamIndex = 0
+    selectionsInTeam = 0
+  }
+  if (isNew) {
+    teamSkills.fill('선택 안함')
+    skillTargets.fill('')
+  }
+  charView = roundNumber
+  renderSelection()
+}
+
+function flipCard(position) {
+  const state = charRound(charView)
+  const team = nextPicker(charView)
+  if (team === undefined || state.picks[position] !== null) return
+  state.picks[position] = team
+  teamSkills[team] = skillCards[state.order[position]].name
+  skillTargets[team] = ''
+  judgeTeamIndex = team
+  justFlipped = position
+  renderSelection()
+}
+
+function reshuffleCharRound() {
+  if (!window.confirm(`${charView}라운드 카드를 다시 섞고 선택을 처음부터 할까요?`)) return
+  charRounds[charView] = {
+    order: shuffleCards(charRounds[charView - 1]?.order),
+    picks: Array(skillCards.length).fill(null),
+  }
+  teamSkills.fill('선택 안함')
+  skillTargets.fill('')
+  renderSelection()
+}
+
+function charScreenHtml() {
+  const asset = (file) => `${import.meta.env.BASE_URL}assets/${file}`
+  if (charView === 0) {
+    return `
+      <section class="char-screen" aria-label="캐릭터 선택">
+        <div class="char-top">
+          <button class="char-back" data-char-nav="quiz" type="button">← 퀴즈 화면</button>
+          <h2>캐릭터 선택</h2>
+          <span></span>
+        </div>
+        <div class="char-round-list">
+          ${[1, 2, 3, 4].map((number) => {
+            const picked = charRounds[number]?.picks.filter((team) => team !== null).length ?? 0
+            const status = picked === 0 ? '선택 전' : picked >= teamCount ? '선택 완료' : `${picked}/${teamCount} 선택`
+            return `<button class="char-round-button ${number === round ? 'now' : ''}" data-char-round="${number}" type="button"><b>${number}라운드</b><span>${status}</span></button>`
+          }).join('')}
+        </div>
+      </section>`
+  }
+
+  const state = charRound(charView)
+  const next = nextPicker(charView)
+  return `
+    <section class="char-screen" aria-label="${charView}라운드 캐릭터 선택">
+      <div class="char-top">
+        <button class="char-back" data-char-nav="rounds" type="button">← 라운드 고르기</button>
+        <h2>${charView}라운드 · ${next === undefined ? '모든 모둠 선택 완료' : `<em>${next + 1}조</em> 차례`}</h2>
+        <button class="char-back" data-char-nav="quiz" type="button">퀴즈 화면 →</button>
+      </div>
+      <div class="char-grid">
+        ${state.order.map((cardIndex, position) => {
+          const team = state.picks[position]
+          const card = skillCards[cardIndex]
+          const flipped = team !== null && position !== justFlipped
+          return `
+            <button class="flip-card ${flipped ? 'flipped' : ''} ${team !== null ? 'taken' : ''}" data-position="${position}" type="button" ${team !== null || next === undefined ? 'disabled' : ''} aria-label="${team !== null ? `${team + 1}조: ${card.name}` : '뒤집기 전 카드'}">
+              <span class="flip-inner">
+                <img class="flip-face flip-front" src="${asset('skill-back.webp')}" alt="">
+                <img class="flip-face flip-back" src="${asset(card.img)}" alt="${team !== null ? card.name : ''}">
+              </span>
+              ${team !== null ? `<span class="pick-badge">${team + 1}조</span>` : ''}
+            </button>`
+        }).join('')}
+      </div>
+      <button class="char-reshuffle" type="button">이 라운드 다시 섞기</button>
+    </section>`
+}
+
 function teamOrder() {
   if (round % 2 === 1) return Array.from({ length: teamCount }, (_, i) => i)
   return Array.from({ length: teamCount }, (_, i) => teamCount - 1 - i)
@@ -90,9 +229,9 @@ function currentTeam() {
 function setTeamCount(count) {
   teamCount = count
   for (let index = 0; index < teamCount; index += 1) {
-    scores[index] = scoreArchive[index] ?? 0
-    teamSkills[index] = skillArchive[index] ?? '선택 안함'
-    skillTargets[index] = targetArchive[index] ?? ''
+    scores[index] = scores[index] ?? 0
+    teamSkills[index] = teamSkills[index] ?? '선택 안함'
+    skillTargets[index] = skillTargets[index] ?? ''
   }
   judgeTeamIndex = Math.min(judgeTeamIndex, count - 1)
   teacherPanelOpen = true
@@ -124,7 +263,9 @@ function renderSelection() {
   const team = currentTeam()
   app.innerHTML = `
     <main class="selection-only">
+      ${charView !== null ? charScreenHtml() : `
       <section class="selection-board-art" aria-label="퀴즈선택창">
+        <button class="char-tab" data-char-nav="rounds" type="button">🎴 캐릭터 선택</button>
         ${fields.map((field) => `
           <div class="field-number-list field-${field.id}-numbers">
             ${Array.from({ length: 16 }, (_, i) => i + 1).map((number) => {
@@ -133,7 +274,7 @@ function renderSelection() {
             }).join('')}
           </div>
         `).join('')}
-      </section>
+      </section>`}
 
       <aside class="teacher-panel" aria-label="교사용 점수판">
         <div class="teacher-head">
@@ -190,6 +331,25 @@ function renderSelection() {
   document.querySelectorAll('.plain-number').forEach((button) => {
     button.addEventListener('click', () => openQuestion(button.dataset.key))
   })
+
+  document.querySelectorAll('[data-char-nav]').forEach((button) => {
+    button.addEventListener('click', () => {
+      charView = button.dataset.charNav === 'quiz' ? null : 0
+      renderSelection()
+    })
+  })
+  document.querySelectorAll('[data-char-round]').forEach((button) => {
+    button.addEventListener('click', () => enterCharRound(Number(button.dataset.charRound)))
+  })
+  document.querySelectorAll('.flip-card').forEach((button) => {
+    button.addEventListener('click', () => flipCard(Number(button.dataset.position)))
+  })
+  document.querySelector('.char-reshuffle')?.addEventListener('click', reshuffleCharRound)
+  if (justFlipped !== null) {
+    const card = document.querySelector(`.flip-card[data-position="${justFlipped}"]`)
+    justFlipped = null
+    requestAnimationFrame(() => requestAnimationFrame(() => card?.classList.add('flipped')))
+  }
 
   document.querySelectorAll('[data-team-count]').forEach((button) => {
     button.addEventListener('click', () => setTeamCount(Number(button.dataset.teamCount)))
@@ -465,6 +625,8 @@ function resetForNewClass() {
   teamSkills.fill('선택 안함')
   skillTargets.length = 6
   skillTargets.fill('')
+  Object.keys(charRounds).forEach((key) => delete charRounds[key])
+  charView = null
   teacherPanelOpen = true
   renderSelection()
 }
