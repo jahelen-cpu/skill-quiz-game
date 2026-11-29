@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
 
 :root {
+  --teacher-w: clamp(320px, 26vw, 420px);
   font-family: "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   background: #080710;
   color: #fff;
@@ -24,8 +25,8 @@ button { font-family: inherit; }
 }
 
 .selection-only {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: stretch;
   width: 100vw;
   height: 100vh;
   margin: 0;
@@ -36,9 +37,10 @@ button { font-family: inherit; }
 
 .selection-board-art {
   position: relative;
-  width: min(100vw, 177.683vh);
-  height: min(100vh, 56.279vw);
-  margin: 0;
+  flex: 0 0 auto;
+  width: min(calc(100vw - var(--teacher-w)), 177.683vh);
+  height: min(100vh, calc((100vw - var(--teacher-w)) * .56279));
+  margin: auto;
   overflow: hidden;
   background: url('../public/assets/퀴즈선택창.png') center / 100% 100% no-repeat;
 }
@@ -109,7 +111,7 @@ button { font-family: inherit; }
 .quiz-overlay {
   position: fixed;
   z-index: 100;
-  inset: 0;
+  inset: 0 var(--teacher-w) 0 0;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -119,7 +121,7 @@ button { font-family: inherit; }
 
 .quiz-card {
   position: relative;
-  width: min(620px, 92vw);
+  width: min(620px, 100%);
   height: min(820px, 94vh);
   border-radius: 24px;
   overflow: hidden;
@@ -224,38 +226,20 @@ button { font-family: inherit; }
   display: none !important;
 }
 
-.teacher-toggle {
-  position: absolute;
-  z-index: 500;
-  right: 2.2%;
-  top: 10.5%;
-  min-width: 118px;
-  height: 48px;
-  cursor: pointer;
-  border: 3px solid #ffd35a;
-  border-radius: 12px;
-  color: #fff;
-  background: rgba(10, 12, 36, .94);
-  font-weight: 900;
-}
-
 .teacher-panel {
-  position: fixed;
+  position: relative;
   z-index: 600;
-  top: 0;
-  right: 0;
-  width: min(430px, 92vw);
+  flex: 0 0 var(--teacher-w);
+  width: var(--teacher-w);
   height: 100vh;
+  margin-left: auto;
   padding: 18px;
   overflow-y: auto;
-  transform: translateX(105%);
-  transition: transform .25s ease;
   border-left: 3px solid #ffd35a;
   background: rgba(10, 12, 34, .98);
   box-shadow: -16px 0 40px rgba(0, 0, 0, .55);
 }
 
-.teacher-panel.open { transform: translateX(0); }
 
 .teacher-head,
 .round-control,
@@ -380,3 +364,35 @@ button { font-family: inherit; }
 .reset-class:hover {
   background: #b44343;
 }
+
+/* 교사용 점수판: 좁은 화면에서도 넘치지 않게 */
+.teacher-panel { overflow-x: hidden; }
+.team-count-control span,
+.judge-title b { white-space: nowrap; }
+.team-count-control .team-count { flex: 1 1 0; min-width: 0; padding: 0; }
+
+/* 현자의 속삭임 힌트 */
+.hint-button {
+  margin-top: 10px;
+  height: 40px;
+  cursor: pointer;
+  border: 2px solid #c2a93f;
+  border-radius: 10px;
+  color: #5a4710;
+  background: #fff4c7;
+  font-weight: 900;
+}
+.hint-text {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: #5a4710;
+  background: #fff4c7;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+/* 긴 문제는 글자를 줄여 보기와 겹치지 않게 */
+.quiz-content h1 { min-height: 0; overflow: auto; word-break: keep-all; }
+.quiz-content h1.long { font-size: clamp(20px, 2.3vw, 30px); }
+.quiz-content h1.very-long { font-size: clamp(17px, 1.9vw, 25px); }
