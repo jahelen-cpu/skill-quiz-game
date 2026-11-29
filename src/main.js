@@ -198,6 +198,32 @@ function flipCard(position) {
   renderSelection()
 }
 
+// 점수판에서 스킬을 바꾸면 이번 라운드 캐릭터 카드도 맞춘다
+// - 아무도 안 고른 카드면: 원래 카드는 다시 덮고 새 카드를 그 모둠 것으로 뒤집는다
+// - 다른 모둠이 가진 카드면: 두 모둠의 카드를 맞바꾼다
+function syncCharPick(team, skillName) {
+  const state = charRounds[round]
+  if (!state) return
+  const oldPos = state.picks.indexOf(team)
+  if (oldPos >= 0) state.picks[oldPos] = null
+  const cardIndex = skillCards.findIndex((card) => card.name === skillName)
+  if (cardIndex < 0) return
+  const newPos = state.order.indexOf(cardIndex)
+  const holder = state.picks[newPos]
+  if (holder !== null && holder !== team) {
+    if (oldPos >= 0) {
+      state.picks[oldPos] = holder
+      teamSkills[holder] = skillCards[state.order[oldPos]].name
+    } else {
+      teamSkills[holder] = '선택 안함'
+    }
+    skillTargets[holder] = ''
+  } else if (charView === round) {
+    justFlipped = newPos
+  }
+  state.picks[newPos] = team
+}
+
 function reshuffleCharRound() {
   if (!window.confirm(`${charView}라운드 카드를 다시 섞고 선택을 처음부터 할까요?`)) return
   charRounds[charView] = {
@@ -305,7 +331,7 @@ function renderSelection() {
     <main class="selection-only">
       ${charView !== null ? charScreenHtml() : `
       <section class="selection-board-art" aria-label="퀴즈선택창">
-        <button class="char-tab" data-char-nav="rounds" type="button">🎴 캐릭터 선택</button>
+        <button class="char-tab" data-char-nav="rounds" type="button">🔮 캐릭터 선택</button>
         <div class="level-legend"><span class="easy">쉬움 8점</span><span class="normal">보통 10점</span><span class="hard">어려움 12점</span></div>
         ${fields.map((field) => `
           <div class="field-number-list field-${field.id}-numbers">
@@ -431,7 +457,7 @@ function renderSelection() {
       const index = Number(select.dataset.team)
       teamSkills[index] = select.value
       skillTargets[index] = ''
-      syncJudgeTeam(index)
+      syncCharPick(index, select.value)
       teacherPanelOpen = true
       renderSelection()
     })

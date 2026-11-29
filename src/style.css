@@ -677,3 +677,19 @@ button { font-family: inherit; }
 .log-body .good { color: #6fdc8c; }
 .log-body .bad { color: #ff8a8a; }
 .log-empty { margin: 6px 0 0; color: #8a8fab; font-size: 13px; }
+
+/* 화면 이동 버튼 크게 */
+.char-back {
+  height: 58px;
+  padding: 0 24px;
+  border-width: 3px;
+  border-color: #ffd35a;
+  border-radius: 14px;
+  font-size: clamp(17px, 1.5vw, 22px);
+  font-weight: 900;
+}
+.char-back:hover { background: #3b3f6e; }
+.char-tab {
+  padding: .6em 1.3em;
+  font-size: clamp(17px, 1.7vw, 26px);
+}
