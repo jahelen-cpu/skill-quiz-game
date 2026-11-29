@@ -357,7 +357,13 @@ function renderSelection() {
 
   document.querySelectorAll('[data-round]').forEach((button) => {
     button.addEventListener('click', () => {
-      round = Math.max(1, Math.min(4, round + Number(button.dataset.round)))
+      const nextRound = Math.max(1, Math.min(4, round + Number(button.dataset.round)))
+      // 다음 라운드로 넘어가면 스킬을 잊지 않도록 캐릭터 선택 화면을 바로 연다
+      if (nextRound > round) {
+        enterCharRound(nextRound)
+        return
+      }
+      round = nextRound
       skillsUsed.clear()
       currentTeamIndex = 0
       selectionsInTeam = 0
@@ -481,6 +487,8 @@ let openQuestion = (key) => {
           showFinal()
           return
         }
+        enterCharRound(round)
+        return
       }
     }
 
@@ -557,9 +565,6 @@ function applyTeacherResult(result) {
     judgeTeamIndex,
   })
 
-  const scoresBefore = [...scores]
-  const skillUsedTeams = new Set(skillsUsed)
-
   if (result === 'correct') {
     let gained = 10
     const skill = teamSkills[team]
@@ -596,12 +601,11 @@ function applyTeacherResult(result) {
       scores[team] -= 10
       skillsUsed.add(team)
     } else {
-      // 저격·흡수을 포함한 일반 오답은 기본 -5점
+      // 저격·흡수를 포함한 일반 오답은 기본 -5점
       scores[team] -= 5
     }
   }
 
-  undoHistory.push({ scoresBefore, skillUsedTeams })
   renderSelection()
 }
 

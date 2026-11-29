@@ -3,21 +3,33 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import MSO_ANCHOR
 from pathlib import Path
+from PIL import Image
+import tempfile
 
-ROOT = Path(r"C:\클로드 코딩\스킬 퀴즈 게임")
+ROOT = Path(__file__).resolve().parent
+ASSETS = ROOT / "public" / "assets"
 OUT = ROOT / "모둠 스킬 퀴즈 설명서.pptx"
+TMP = Path(tempfile.mkdtemp())
 
 prs = Presentation()
 prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
 
 NAVY = RGBColor(15, 18, 46)
+PANEL = RGBColor(31, 35, 73)
 GOLD = RGBColor(255, 205, 92)
 WHITE = RGBColor(255, 255, 255)
-TEXT = RGBColor(38, 42, 72)
 GRAY = RGBColor(213, 216, 232)
+
+
+def png(name):
+    """webp 그림을 PowerPoint가 읽을 수 있는 png로 바꿔 경로를 돌려준다."""
+    src = ASSETS / name
+    out = TMP / (src.stem + ".png")
+    if not out.exists():
+        Image.open(src).convert("RGB").save(out)
+    return str(out)
 
 
 def add_bg(slide, color=NAVY):
@@ -30,92 +42,117 @@ def textbox(slide, text, x, y, w, h, size=28, color=WHITE, bold=False, align=PP_
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = box.text_frame
     tf.clear(); tf.word_wrap = True
-    p = tf.paragraphs[0]
-    p.text = text
-    p.alignment = align
-    p.font.name = "Malgun Gothic"
-    p.font.size = Pt(size)
-    p.font.bold = bold
-    p.font.color.rgb = color
+    for i, line in enumerate(text.split("\n")):
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        p.text = line
+        p.alignment = align
+        p.font.name = "Malgun Gothic"
+        p.font.size = Pt(size)
+        p.font.bold = bold
+        p.font.color.rgb = color
     return box
 
 
+def panel(slide, x, y, w, h):
+    c = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
+    c.fill.solid(); c.fill.fore_color.rgb = PANEL
+    c.line.color.rgb = GOLD; c.line.width = Pt(2)
+    return c
+
+
 def title(slide, text, subtitle=None):
-    textbox(slide, text, 0.65, 0.42, 12.0, 0.55, 30, GOLD, True)
+    textbox(slide, text, 0.65, 0.42, 12.0, 0.6, 30, GOLD, True)
     if subtitle:
-        textbox(slide, subtitle, 0.68, 0.98, 11.8, 0.38, 14, WHITE)
+        textbox(slide, subtitle, 0.68, 1.0, 11.8, 0.4, 15, WHITE)
 
 
-def skill_card(slide, name, icon_text, effect, rule, color):
-    card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.65), Inches(1.55), Inches(12.0), Inches(4.85))
-    card.fill.solid(); card.fill.fore_color.rgb = RGBColor(31, 35, 73)
-    card.line.color.rgb = GOLD
-    card.line.width = Pt(2)
+def new_slide():
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    add_bg(slide)
+    return slide
 
-    badge = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.95), Inches(1.85), Inches(1.5), Inches(1.5))
-    badge.fill.solid(); badge.fill.fore_color.rgb = color
-    badge.line.color.rgb = WHITE
-    textbox(slide, icon_text, 0.95, 1.99, 1.5, 0.95, 38, WHITE, True, PP_ALIGN.CENTER)
 
-    textbox(slide, name, 2.75, 1.78, 9.35, 0.65, 36, GOLD, True)
-    textbox(slide, "효과", 2.75, 2.62, 1.2, 0.40, 16, GRAY, True)
-    textbox(slide, effect, 2.75, 3.02, 9.15, 1.05, 23, WHITE, True)
-    textbox(slide, "발동 규칙", 2.75, 4.28, 1.6, 0.40, 16, GRAY, True)
-    textbox(slide, rule, 2.75, 4.68, 9.15, 1.15, 20, WHITE)
+SKILLS = [
+    ("저격", "skill-sniper.webp", "정답 +10점, 지정한 모둠 −10점",
+     "문제를 맞히면 교사가 점수판에서 지정한 모둠의 점수를 10점 깎습니다. 대상 모둠은 교사용 점수판에서 고릅니다."),
+    ("흡수", "skill-absorb.webp", "정답 +15점, 지정한 모둠 −5점",
+     "문제를 맞히면 지정한 모둠에서 5점을 빼앗아 옵니다. 기본 10점에 빼앗은 5점을 더해 15점을 얻습니다."),
+    ("힐러", "skill-healer.webp", "오답이어도 감점 없음",
+     "문제를 틀려도 −5점을 받지 않습니다. 다른 모둠의 점수에는 영향을 주지 않습니다."),
+    ("충격파", "skill-shockwave.webp", "정답 +10점, 다른 모든 모둠 −2점",
+     "문제를 맞히면 나머지 모든 모둠의 점수가 2점씩 깎입니다."),
+    ("폭주", "skill-rampage.webp", "정답 +20점 / 오답 −10점",
+     "정답 점수가 10점에서 20점으로 커집니다. 대신 라운드에서 처음 틀리면 −10점을 받습니다."),
+    ("현자의 속삭임", "skill-sage.webp", "문제 카드에서 힌트 보기",
+     "이 스킬을 가진 모둠이 문제를 열면 카드에 '힌트 보기' 버튼이 나타나 짧은 힌트를 볼 수 있습니다."),
+]
 
 # 1 표지
-slide = prs.slides.add_slide(prs.slide_layouts[6]); add_bg(slide)
-textbox(slide, "모둠 스킬 퀴즈", 0.8, 1.15, 11.7, 1.0, 46, GOLD, True, PP_ALIGN.CENTER)
-textbox(slide, "6개 스킬 설명서", 0.8, 2.15, 11.7, 0.65, 30, WHITE, True, PP_ALIGN.CENTER)
-img = ROOT / "캐릭터6종.png"
-if img.exists():
-    slide.shapes.add_picture(str(img), Inches(2.15), Inches(3.15), width=Inches(9.0), height=Inches(3.4))
-textbox(slide, "4라운드 · 모둠 대항 · 각 라운드 스킬 선택", 1.0, 6.82, 11.3, 0.35, 15, GRAY, False, PP_ALIGN.CENTER)
+slide = new_slide()
+textbox(slide, "모둠 스킬 퀴즈", 0.8, 0.75, 11.7, 1.0, 46, GOLD, True, PP_ALIGN.CENTER)
+textbox(slide, "6개 스킬 캐릭터 설명서", 0.8, 1.75, 11.7, 0.65, 28, WHITE, True, PP_ALIGN.CENTER)
+for i, (_, img, _, _) in enumerate(SKILLS):
+    slide.shapes.add_picture(png(img), Inches(0.9 + i * 1.95), Inches(3.0), width=Inches(1.75), height=Inches(1.85))
+textbox(slide, "4라운드 · 모둠 대항 · 라운드마다 캐릭터 카드를 뒤집어 스킬 결정", 1.0, 5.6, 11.3, 0.45, 18, GRAY, False, PP_ALIGN.CENTER)
 
 # 2 기본 진행
-slide = prs.slides.add_slide(prs.slide_layouts[6]); add_bg(slide)
-title(slide, "기본 진행 방식", "라운드마다 스킬과 퀴즈를 선택합니다")
+slide = new_slide()
+title(slide, "기본 진행 방식", "라운드마다 캐릭터를 뽑고, 모둠별로 문제 2개를 풉니다")
 steps = [
-    ("01", "스킬 선택", "라운드 시작 전 모둠별 스킬 1개 선택"),
-    ("02", "문제 선택", "환경·과학·학교 중 문제 번호 선택"),
-    ("03", "비밀 효과", "저격·흡수 대상은 다른 모둠에 비공개"),
-    ("04", "채점·합산", "라운드 종료 후 정답·오답과 스킬 효과 공개"),
+    ("01", "캐릭터 선택", "화면에서 카드 1장을 뒤집어 이번 라운드 스킬 결정"),
+    ("02", "문제 선택", "환경·과학·학교 중 번호를 골라 모둠당 2문제"),
+    ("03", "판정", "교사가 정답·오답을 누르면 스킬 효과가 바로 반영"),
+    ("04", "점수 확인", "교사용 점수판에서 모든 모둠 점수를 함께 확인"),
 ]
-for i,(n,h,b) in enumerate(steps):
-    x = 0.65 + i*3.08
-    c = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(x), Inches(2.05), Inches(2.7), Inches(3.45))
-    c.fill.solid(); c.fill.fore_color.rgb = RGBColor(32,36,75); c.line.color.rgb = GOLD
-    textbox(slide,n,x+0.2,2.25,0.7,0.55,26,GOLD,True)
-    textbox(slide,h,x+0.2,3.05,2.3,0.55,20,WHITE,True)
-    textbox(slide,b,x+0.2,3.72,2.3,1.25,16,GRAY)
-textbox(slide,"정답  +10점   /   오답  −5점",0.65,6.15,12.0,0.55,24,GOLD,True,PP_ALIGN.CENTER)
+for i, (n, h, b) in enumerate(steps):
+    x = 0.65 + i * 3.08
+    panel(slide, x, 2.05, 2.7, 3.45)
+    textbox(slide, n, x + 0.2, 2.25, 0.7, 0.55, 26, GOLD, True)
+    textbox(slide, h, x + 0.2, 3.05, 2.3, 0.55, 20, WHITE, True)
+    textbox(slide, b, x + 0.2, 3.72, 2.3, 1.4, 16, GRAY)
+textbox(slide, "정답  +10점   /   오답  −5점   (스킬이 없을 때)", 0.65, 6.1, 12.0, 0.55, 24, GOLD, True, PP_ALIGN.CENTER)
 
-# 스킬 슬라이드
-skills = [
-    ("저격", "저격", "+10점 + 상대 −10점", "내 퀴즈를 맞히면 지정한 상대 모둠의 점수에서 10점을 차감합니다. 상대가 무적이면 효과가 무효화됩니다.", RGBColor(186,73,73)),
-    ("흡수", "흡수", "+10점 + 상대 −5점 +5점 획득", "내 퀴즈를 맞히면 지정한 상대 모둠의 점수에서 5점을 가져옵니다. 상대가 무적이면 효과가 무효화됩니다.", RGBColor(134,73,186)),
-    ("힐러", "치유", "오답해도 감점 없음", "내 퀴즈를 틀려도 오답 감점 −5점을 받지 않습니다. 다른 모둠의 점수에는 영향을 주지 않습니다.", RGBColor(67,160,118)),
-    ("무적", "무적", "저격·흡수을 한 번 막음", "저격 또는 흡수이 나를 대상으로 지정했을 때 해당 효과를 무효화합니다. 전 라운드 효과는 다음 라운드에 초기화됩니다.", RGBColor(76,120,205)),
-    ("폭주", "폭주", "정답 시 20점", "내 퀴즈를 맞히면 기본 정답 점수 10점이 아니라 20점을 받습니다. 틀리면 기본 오답 점수 −5점은 그대로 적용됩니다.", RGBColor(220,115,52)),
-    ("현자의 속삭임", "힌트", "초성 등 힌트 제공", "선택한 퀴즈에 초성 힌트 또는 짧은 힌트를 받을 수 있습니다. 문제의 난이도를 낮추는 보조 스킬입니다.", RGBColor(194,169,63)),
-]
-for name,icon,effect,rule,color in skills:
-    slide = prs.slides.add_slide(prs.slide_layouts[6]); add_bg(slide)
-    title(slide, name, "라운드 스킬 카드")
-    skill_card(slide,name,icon,effect,rule,color)
+# 3 캐릭터 선택 방법
+slide = new_slide()
+title(slide, "캐릭터 선택 방법", "다음 라운드로 넘어가면 자동으로 열립니다 (직접 열 때: 퀴즈 화면 왼쪽 위 '캐릭터 선택')")
+for i in range(6):
+    x = 0.75 + (i % 3) * 1.85
+    y = 1.75 + (i // 3) * 2.2
+    pic = png("skill-back.webp") if i != 4 else png("skill-sage.webp")
+    slide.shapes.add_picture(pic, Inches(x), Inches(y), width=Inches(1.65), height=Inches(1.95))
+rules = (
+    "• 같은 뒷면 카드 6장이 놓입니다.\n"
+    "• 차례인 모둠이 카드 1장을 고르면\n   뒤집히며 스킬 캐릭터가 나타납니다.\n"
+    "• 고른 스킬은 점수판에 자동 입력됩니다.\n"
+    "• 홀수 라운드는 1조부터,\n   짝수 라운드는 마지막 조부터 고릅니다.\n"
+    "• 라운드마다 카드를 새로 섞으며,\n   직전 라운드와 같은 자리에는\n   같은 캐릭터가 오지 않습니다."
+)
+textbox(slide, rules, 6.6, 1.65, 6.4, 4.7, 19, WHITE)
+textbox(slide, "카드를 화면에서 뒤집기 때문에 각 모둠의 스킬은 모두에게 공개됩니다.", 0.65, 6.45, 12.0, 0.45, 17, GOLD, True, PP_ALIGN.CENTER)
 
-# 마무리
-slide = prs.slides.add_slide(prs.slide_layouts[6]); add_bg(slide)
+# 4~9 스킬
+for name, img, effect, rule in SKILLS:
+    slide = new_slide()
+    title(slide, name, "스킬 캐릭터")
+    panel(slide, 0.65, 1.55, 12.0, 5.0)
+    slide.shapes.add_picture(png(img), Inches(1.0), Inches(1.85), width=Inches(4.1), height=Inches(4.35))
+    textbox(slide, "효과", 5.5, 2.0, 1.2, 0.4, 16, GRAY, True)
+    textbox(slide, effect, 5.5, 2.4, 6.9, 1.1, 26, GOLD, True)
+    textbox(slide, "설명", 5.5, 3.75, 1.2, 0.4, 16, GRAY, True)
+    textbox(slide, rule, 5.5, 4.15, 6.9, 1.9, 20, WHITE)
+
+# 10 마무리
+slide = new_slide()
 title(slide, "라운드 운영 요약")
 summary = [
-    "1 라운드마다 스킬을 새로 선택",
-    "2 카드와 대상 모둠은 비공개",
-    "3 맞히면 정답 점수와 스킬 효과 적용",
-    "4 라운드 종료 후 점수 공개",
-    "5 4라운드 후 누적 점수 최고 모둠 우승",
+    "1  '캐릭터 선택'에서 라운드를 고르고 모둠별로 카드 1장 뒤집기",
+    "2  저격·흡수는 교사용 점수판에서 대상 모둠 지정",
+    "3  모둠마다 문제 2개 풀기, 스킬 효과는 정답·오답 판정 때 반영",
+    "4  잘못 판정했으면 '되돌리기'",
+    "5  4라운드 후 누적 점수가 가장 높은 모둠 우승",
 ]
-textbox(slide,"\n".join(summary),1.25,1.75,10.8,4.6,28,WHITE,True)
-textbox(slide,"정답은 10점, 오답은 −5점",1.25,6.25,10.8,0.5,22,GOLD,True,PP_ALIGN.CENTER)
+textbox(slide, "\n".join(summary), 1.0, 1.6, 11.3, 4.6, 24, WHITE, True)
+textbox(slide, "정답 10점 · 오답 −5점 · 스킬로 점수가 달라집니다", 1.0, 6.25, 11.3, 0.5, 22, GOLD, True, PP_ALIGN.CENTER)
 
 prs.save(OUT)
 print(OUT)
