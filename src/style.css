@@ -613,3 +613,37 @@ button { font-family: inherit; }
 }
 
 .answer-button { word-break: keep-all; }
+
+/* 난이도 표시 */
+.plain-number.level-easy { border-color: #6fdc8c; background: rgba(12, 70, 38, .92); }
+.plain-number.level-hard { border-color: #ff6b6b; background: rgba(60, 10, 20, .92); }
+.level-legend {
+  position: absolute;
+  z-index: 20;
+  right: 1.6%;
+  top: 3.2%;
+  display: flex;
+  gap: 6px;
+  font-size: clamp(11px, 1vw, 15px);
+  font-weight: 900;
+}
+.level-legend span {
+  padding: 3px 8px;
+  border: 2px solid #ffd66a;
+  border-radius: 6px;
+  color: #fff;
+  background: rgba(10, 12, 36, .92);
+}
+.level-legend .easy { border-color: #6fdc8c; background: rgba(12, 70, 38, .92); }
+.level-legend .hard { border-color: #ff6b6b; background: rgba(60, 10, 20, .92); }
+.level-badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: #7a7f9a;
+  font-size: 14px;
+  font-style: normal;
+}
+.level-badge.easy { background: #2f9f64; }
+.level-badge.hard { background: #c0392b; }

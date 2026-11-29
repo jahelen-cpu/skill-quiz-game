@@ -61,6 +61,16 @@ const questions = {
   ],
 }
 
+// 난이도별 배점: 분야마다 1·2·9·10번은 쉬움, 7·8·15·16번은 어려움
+const EASY_NUMBERS = [1, 2, 9, 10]
+const HARD_NUMBERS = [7, 8, 15, 16]
+function questionLevel(key) {
+  const number = Number(String(key).split('-')[1])
+  if (EASY_NUMBERS.includes(number)) return { name: '쉬움', className: 'easy', points: 8 }
+  if (HARD_NUMBERS.includes(number)) return { name: '어려움', className: 'hard', points: 12 }
+  return { name: '보통', className: 'normal', points: 10 }
+}
+
 let teamCount = 6
 let round = 1
 let currentTeamIndex = 0
@@ -271,11 +281,13 @@ function renderSelection() {
       ${charView !== null ? charScreenHtml() : `
       <section class="selection-board-art" aria-label="퀴즈선택창">
         <button class="char-tab" data-char-nav="rounds" type="button">🎴 캐릭터 선택</button>
+        <div class="level-legend"><span class="easy">쉬움 8점</span><span class="normal">보통 10점</span><span class="hard">어려움 12점</span></div>
         ${fields.map((field) => `
           <div class="field-number-list field-${field.id}-numbers">
             ${Array.from({ length: 16 }, (_, i) => i + 1).map((number) => {
               const key = `${field.id}-${number}`
-              return `<button class="plain-number ${used.has(key) ? 'used' : ''}" data-key="${key}" ${used.has(key) ? 'disabled' : ''}>${number}</button>`
+              const level = questionLevel(key)
+              return `<button class="plain-number level-${level.className} ${used.has(key) ? 'used' : ''}" data-key="${key}" title="${level.name} ${level.points}점" ${used.has(key) ? 'disabled' : ''}>${number}</button>`
             }).join('')}
           </div>
         `).join('')}
@@ -433,7 +445,7 @@ let openQuestion = (key) => {
     <article class="quiz-card" style="--accent:${field.accent}">
       <img class="card-art" src="${field.card}" alt="${field.name} 퀴즈 카드">
       <div class="quiz-content">
-        <div class="quiz-meta"><span>${field.name} ${number}번</span><strong class="quiz-team"></strong></div>
+        <div class="quiz-meta"><span>${field.name} ${number}번 <em class="level-badge ${questionLevel(key).className}">${questionLevel(key).name} · ${questionLevel(key).points}점</em></span><strong class="quiz-team"></strong></div>
         <h1 class="${question.length > 60 ? 'very-long' : question.length > 35 ? 'long' : ''}">${question}</h1>
         <div class="answer-grid">
           ${options.map((option, index) => `<button class="answer-button" data-answer="${index}">${index + 1}. ${option}</button>`).join('')}
@@ -602,10 +614,9 @@ function applyTeacherResult(result) {
   })
 
   if (result === 'correct') {
-    let gained = 10
+    const base = activeQuestionKey ? questionLevel(activeQuestionKey).points : 10
     const skill = teamSkills[team]
-
-    if (skill === '폭주') gained = 20
+    let gained = skill === '폭주' ? base * 2 : base
 
     if (skillsUsed.has(team)) {
       scores[team] += gained
