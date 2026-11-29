@@ -1,3 +1,5 @@
+import { downloadQuestions, readQuestionsFile } from './questionBank.js'
+
 const fields = [
   { id: 'environment', name: '환경', card: `${import.meta.env.BASE_URL}assets/card-1.png`, accent: '#4fb44f' },
   { id: 'science', name: '과학', card: `${import.meta.env.BASE_URL}assets/card-2.png`, accent: '#4aa4df' },
@@ -59,6 +61,20 @@ const questions = {
     ["'국립서울대학교사범대학부속중학교'가 처음 창설된 년도는?", ["1948년", "1951년", "1954년", "1946년"], 3, "광복 이듬해"],
     ["1951년 8월 18일에 열린 제1회 졸업식의 졸업생은 몇 명이었을까요?", ["68명", "88명", "108명", "128명"], 1, "70명보다는 많고 100명보다는 작아요"]
   ],
+}
+
+// 기본 문제를 보관해 두고, 선생님이 불러온 문제가 있으면 그것을 쓴다
+const DEFAULT_QUESTIONS = JSON.parse(JSON.stringify(questions))
+const CUSTOM_KEY = 'skillQuiz.customQuestions'
+let questionSource = { name: '기본 문제', savedAt: null }
+try {
+  const saved = JSON.parse(localStorage.getItem(CUSTOM_KEY) || 'null')
+  if (saved?.questions) {
+    Object.assign(questions, saved.questions)
+    questionSource = { name: saved.name, savedAt: saved.savedAt }
+  }
+} catch {
+  localStorage.removeItem(CUSTOM_KEY)
 }
 
 // 난이도별 배점: 분야마다 1·2·9·10번은 쉬움, 7·8·15·16번은 어려움
@@ -348,6 +364,7 @@ function renderSelection() {
         <div class="teacher-head">
           <strong>교사용 점수판</strong>
           <div>
+            <button class="bank-open" type="button">문제 관리</button>
             <button class="reset-class" type="button">새 게임</button>
           </div>
         </div>
@@ -478,6 +495,7 @@ function renderSelection() {
   })
 
   document.querySelector('.reset-class').addEventListener('click', openResetDialog)
+  document.querySelector('.bank-open').addEventListener('click', openQuestionBank)
 
   document.querySelectorAll('.teacher-team').forEach((card, index) => {
     card.addEventListener('click', (event) => {
@@ -723,6 +741,82 @@ function applyTeacherResult(result, source = '점수판 버튼') {
     undone: false,
   })
   renderSelection()
+}
+
+// ===== 문제 관리: 엑셀로 내려받기 / 불러오기 =====
+function openQuestionBank() {
+  const dialog = document.createElement('div')
+  dialog.className = 'reset-dialog'
+  const savedAt = questionSource.savedAt ? ` · ${new Date(questionSource.savedAt).toLocaleString('ko-KR')}` : ''
+  dialog.innerHTML = `
+    <div class="reset-box bank-box" role="dialog" aria-label="문제 관리">
+      <h2>문제 관리</h2>
+      <p class="bank-now">지금 쓰는 문제: <b>${questionSource.name}</b>${savedAt}</p>
+      <button class="reset-option" data-bank="download" type="button"><b>📥 지금 문제를 엑셀로 내려받기</b><span>내려받은 파일을 고쳐서 다시 불러오면 돼요</span></button>
+      <button class="reset-option" data-bank="upload" type="button"><b>📤 엑셀 파일 불러오기</b><span>분야마다 16문제 · 보기 4개 · 정답(보기 글자나 1~4)</span></button>
+      ${questionSource.savedAt ? '<button class="reset-option" data-bank="default" type="button"><b>↺ 기본 문제로 되돌리기</b><span>불러온 문제를 지우고 처음 문제로</span></button>' : ''}
+      <input class="bank-file" type="file" accept=".xlsx" hidden>
+      <div class="bank-message" hidden></div>
+      <button class="reset-cancel" type="button">닫기</button>
+    </div>`
+  document.body.appendChild(dialog)
+  const message = dialog.querySelector('.bank-message')
+  const show = (html, kind) => {
+    message.innerHTML = html
+    message.className = `bank-message ${kind}`
+    message.hidden = false
+  }
+  dialog.querySelector('.reset-cancel').addEventListener('click', () => dialog.remove())
+
+  dialog.querySelector('[data-bank="download"]').addEventListener('click', async () => {
+    try {
+      await downloadQuestions(questions, fields, questionLevel)
+      show('엑셀 파일(모둠퀴즈_문제.xlsx)을 내려받았어요.', 'good')
+    } catch (error) {
+      show(`내려받기에 실패했어요: ${error.message}`, 'bad')
+    }
+  })
+
+  const fileInput = dialog.querySelector('.bank-file')
+  dialog.querySelector('[data-bank="upload"]').addEventListener('click', () => fileInput.click())
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0]
+    fileInput.value = ''
+    if (!file) return
+    let result
+    try {
+      result = await readQuestionsFile(file, fields)
+    } catch (error) {
+      show(`엑셀 파일을 읽지 못했어요. .xlsx 파일인지 확인해 주세요. (${error.message})`, 'bad')
+      return
+    }
+    if (result.errors) {
+      const list = result.errors.slice(0, 8).map((line) => `<li>${line}</li>`).join('')
+      const more = result.errors.length > 8 ? `<li>…외 ${result.errors.length - 8}개</li>` : ''
+      show(`<b>고칠 곳이 ${result.errors.length}개 있어요. 문제는 바뀌지 않았어요.</b><ul>${list}${more}</ul>`, 'bad')
+      return
+    }
+    if (!window.confirm(`'${file.name}'의 문제 ${fields.length * 16}개로 바꿀까요?\n지금까지 푼 문제 표시는 지워집니다.`)) return
+    Object.assign(questions, result.questions)
+    questionSource = { name: file.name, savedAt: Date.now() }
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify({ ...questionSource, questions: result.questions }))
+    used.clear()
+    saveUsed()
+    dialog.remove()
+    renderSelection()
+    window.alert('새 문제로 바꿨어요.')
+  })
+
+  dialog.querySelector('[data-bank="default"]')?.addEventListener('click', () => {
+    if (!window.confirm('기본 문제로 되돌릴까요? 불러온 문제와 푼 문제 표시가 지워집니다.')) return
+    Object.assign(questions, JSON.parse(JSON.stringify(DEFAULT_QUESTIONS)))
+    questionSource = { name: '기본 문제', savedAt: null }
+    localStorage.removeItem(CUSTOM_KEY)
+    used.clear()
+    saveUsed()
+    dialog.remove()
+    renderSelection()
+  })
 }
 
 function openResetDialog() {

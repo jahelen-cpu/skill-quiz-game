@@ -693,3 +693,37 @@ button { font-family: inherit; }
   padding: .6em 1.3em;
   font-size: clamp(17px, 1.7vw, 26px);
 }
+
+/* 문제 관리 */
+.bank-open {
+  height: 38px;
+  margin-right: 6px;
+  padding: 0 10px;
+  cursor: pointer;
+  border: 2px solid #8fb4e6;
+  border-radius: 8px;
+  color: #fff;
+  background: #2b4a7a;
+  font-weight: 900;
+}
+.bank-open:hover { background: #3a62a0; }
+.bank-box { width: min(560px, 94vw); }
+.bank-now { margin: 0; color: #bfc4dc; font-size: 14px; }
+.bank-now b { color: #fff; }
+.bank-message {
+  max-height: 34vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.bank-message ul { margin: 6px 0 0; padding-left: 18px; }
+.bank-message.good { color: #18743a; background: #daf5df; }
+.bank-message.bad { color: #7d1f1f; background: #ffe2df; }
+
+/* 점수판 제목 줄: 제목과 버튼 두 개를 한 줄에 */
+.teacher-head strong { white-space: nowrap; font-size: clamp(17px, 1.4vw, 22px); }
+.teacher-head > div { display: flex; gap: 6px; flex-shrink: 0; }
+.teacher-head .bank-open,
+.teacher-head .reset-class { margin-right: 0; padding: 0 8px; font-size: 13px; white-space: nowrap; }
