@@ -307,7 +307,8 @@ function renderSelection() {
               ${['저격','흡수'].includes(teamSkills[index]) ? `
                 <label>대상
                   <select class="skill-target" data-team="${index}">
-                    ${Array.from({ length: teamCount }, (_, target) => `<option value="${target}" ${skillTargets[index] === String(target) ? 'selected' : ''}>${target + 1}조</option>`).join('')}
+                    <option value="" ${skillTargets[index] === '' ? 'selected' : ''}>대상 선택</option>
+                    ${Array.from({ length: teamCount }, (_, target) => target).filter((target) => target !== index).map((target) => `<option value="${target}" ${skillTargets[index] === String(target) ? 'selected' : ''}>${target + 1}조</option>`).join('')}
                   </select>
                 </label>` : ''}
             </section>`).join('')}
@@ -426,7 +427,9 @@ let openQuestion = (key) => {
   const number = Number(numberText)
   const field = fields.find((item) => item.id === fieldId)
   const [question, options, answerIndex, hint] = questions[fieldId][number - 1]
-  const canHint = Boolean(hint) && teamSkills[judgeTeamIndex] === '현자의 속삭임'
+  const team = currentTeam()
+  syncJudgeTeam(team)
+  const canHint = Boolean(hint) && teamSkills[team] === '현자의 속삭임'
 
   const overlay = document.createElement('div')
   overlay.className = 'quiz-overlay'
@@ -434,11 +437,12 @@ let openQuestion = (key) => {
     <article class="quiz-card" style="--accent:${field.accent}">
       <img class="card-art" src="${field.card}" alt="${field.name} 퀴즈 카드">
       <div class="quiz-content">
-        <div class="quiz-meta"><span>${field.name}</span><b>${number}번 문제</b></div>
+        <div class="quiz-meta"><span>${field.name} ${number}번</span><strong class="quiz-team">${team + 1}조 문제</strong></div>
         <h1 class="${question.length > 60 ? 'very-long' : question.length > 35 ? 'long' : ''}">${question}</h1>
         <div class="answer-grid">
           ${options.map((option, index) => `<button class="answer-button" data-answer="${index}">${index + 1}. ${option}</button>`).join('')}
         </div>
+        <p class="quiz-notice" hidden></p>
         ${canHint ? `<button class="hint-button" type="button">💡 현자의 속삭임 · 힌트 보기</button><p class="hint-text" hidden>${hint}</p>` : ''}
         <button class="close-button" type="button">뒤로 가기</button>
       </div>
@@ -454,9 +458,24 @@ let openQuestion = (key) => {
   overlay.querySelectorAll('.answer-button').forEach((button) => {
     button.addEventListener('click', () => {
       if (overlay.dataset.answered) return
+      const notice = overlay.querySelector('.quiz-notice')
+      if (needsTarget(team)) {
+        notice.textContent = `${team + 1}조는 ${teamSkills[team]} 스킬의 대상 모둠을 교사용 점수판에서 먼저 고르세요.`
+        notice.className = 'quiz-notice warn'
+        notice.hidden = false
+        return
+      }
       overlay.dataset.answered = 'true'
       const selected = Number(button.dataset.answer)
       const correct = selected === answerIndex
+
+      syncJudgeTeam(team)
+      const before = scores[team]
+      applyTeacherResult(correct ? 'correct' : 'wrong')
+      const change = scores[team] - before
+      notice.textContent = `${team + 1}조 ${change > 0 ? '+' : ''}${change}점 반영됨`
+      notice.className = `quiz-notice ${correct ? 'good' : 'bad'}`
+      notice.hidden = false
 
       overlay.querySelectorAll('.answer-button').forEach((item) => item.classList.add('locked'))
       overlay.querySelector(`[data-answer="${answerIndex}"]`).classList.add('correct')
@@ -471,6 +490,7 @@ let openQuestion = (key) => {
 
   overlay.querySelector('.close-button').addEventListener('click', () => {
     overlay.remove()
+    if (!overlay.dataset.answered) return
     selectionsInTeam += 1
 
     if (selectionsInTeam >= 2) {
@@ -574,13 +594,13 @@ function applyTeacherResult(result) {
     if (skillsUsed.has(team)) {
       scores[team] += gained
     } else {
+      const target = skillTargets[team] === '' ? -1 : Number(skillTargets[team])
+      const hasTarget = target >= 0 && target < teamCount && target !== team
       if (skill === '저격') {
-        const target = Number(skillTargets[team])
-        if (!Number.isNaN(target) && target >= 0) scores[target] -= 10
+        if (hasTarget) scores[target] -= 10
       }
       if (skill === '흡수') {
-        const target = Number(skillTargets[team])
-        if (!Number.isNaN(target) && target >= 0) {
+        if (hasTarget) {
           scores[target] -= 5
           gained += 5
         }
@@ -633,6 +653,10 @@ function resetForNewClass() {
   charView = null
   teacherPanelOpen = true
   renderSelection()
+}
+
+function needsTarget(team) {
+  return ['저격', '흡수'].includes(teamSkills[team]) && !skillsUsed.has(team) && skillTargets[team] === ''
 }
 
 function syncJudgeTeam(index) {

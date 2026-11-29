@@ -543,3 +543,22 @@ button { font-family: inherit; }
   animation: badge-in .4s .6s both;
 }
 @keyframes badge-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+
+/* 자동 판정 */
+.quiz-team {
+  padding: 2px 12px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--accent, #2583c9);
+  font-size: 18px;
+}
+.quiz-notice {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 18px;
+  font-weight: 900;
+}
+.quiz-notice.good { color: #18743a; background: #daf5df; }
+.quiz-notice.bad { color: #9d2828; background: #ffe2df; }
+.quiz-notice.warn { color: #7a4a00; background: #ffe9b0; }
