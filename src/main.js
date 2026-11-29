@@ -65,7 +65,14 @@ let teamCount = 6
 let round = 1
 let currentTeamIndex = 0
 let selectionsInTeam = 0
-const used = new Set()
+// 이미 푼 문제는 브라우저에 저장해 두어, 같은 반의 두 번째 게임에서도 다시 고를 수 없게 한다
+const USED_KEY = 'skillQuiz.usedQuestions'
+const used = new Set(JSON.parse(localStorage.getItem(USED_KEY) || '[]'))
+function saveUsed() {
+  localStorage.setItem(USED_KEY, JSON.stringify([...used]))
+}
+// 이번 라운드에 이미 문제를 푼 모둠 (한 라운드에 모둠당 1문제)
+const answeredTeams = new Set()
 const scores = Array(teamCount).fill(0)
 const skillsUsed = new Set()
 const teamSkills = Array(teamCount).fill('선택 안함')
@@ -73,7 +80,7 @@ const skillTargets = Array(teamCount).fill('')
 let skillDecided = false
 let lastResult = null
 let activeQuestionKey = null
-let judgeTeamIndex = 0
+let judgeTeamIndex = -1 // 교사가 고른, 지금 답할 모둠 (-1: 아직 안 고름)
 let teacherPanelOpen = false
 let undoHistory = []
 
@@ -134,8 +141,8 @@ function enterCharRound(roundNumber) {
   if (round !== roundNumber) {
     round = roundNumber
     skillsUsed.clear()
-    currentTeamIndex = 0
-    selectionsInTeam = 0
+    answeredTeams.clear()
+    judgeTeamIndex = -1
   }
   if (isNew) {
     teamSkills.fill('선택 안함')
@@ -152,7 +159,6 @@ function flipCard(position) {
   state.picks[position] = team
   teamSkills[team] = skillCards[state.order[position]].name
   skillTargets[team] = ''
-  judgeTeamIndex = team
   justFlipped = position
   renderSelection()
 }
@@ -260,7 +266,6 @@ function showTeamSetup() {
 
 function renderSelection() {
   const order = teamOrder()
-  const team = currentTeam()
   app.innerHTML = `
     <main class="selection-only">
       ${charView !== null ? charScreenHtml() : `
@@ -280,7 +285,7 @@ function renderSelection() {
         <div class="teacher-head">
           <strong>교사용 점수판</strong>
           <div>
-            <button class="reset-class" type="button">새 반 시작</button>
+            <button class="reset-class" type="button">새 게임</button>
           </div>
         </div>
 
@@ -297,8 +302,8 @@ function renderSelection() {
 
         <div class="teacher-team-list">
           ${Array.from({ length: teamCount }, (_, index) => `
-            <section class="teacher-team ${index === currentTeam() ? 'current' : ''}">
-              <div class="team-title"><b>${index + 1}조</b><strong>${scores[index]}점</strong></div>
+            <section class="teacher-team ${index === judgeTeamIndex ? 'current' : ''} ${answeredTeams.has(index) ? 'answered' : ''}">
+              <div class="team-title"><b>${index + 1}조${answeredTeams.has(index) ? ' <i>✓ 풀이 완료</i>' : ''}</b><strong>${scores[index]}점</strong></div>
               <label>스킬
                 <select class="team-skill" data-team="${index}">
                   ${['선택 안함','저격','흡수','힐러','충격파','폭주','현자의 속삭임'].map((skill) => `<option ${teamSkills[index] === skill ? 'selected' : ''}>${skill}</option>`).join('')}
@@ -316,9 +321,10 @@ function renderSelection() {
 
         <div class="judge-box">
           <div class="judge-title">
-            <b>판정 모둠</b>
-            <select class="judge-team-select" aria-label="판정 모둠">
-              ${Array.from({ length: teamCount }, (_, index) => `<option value="${index}" ${index === judgeTeamIndex ? 'selected' : ''}>${index + 1}조 판정</option>`).join('')}
+            <b>답할 모둠</b>
+            <select class="judge-team-select" aria-label="답할 모둠">
+              <option value="-1" ${judgeTeamIndex === -1 ? 'selected' : ''}>모둠 선택</option>
+              ${Array.from({ length: teamCount }, (_, index) => `<option value="${index}" ${index === judgeTeamIndex ? 'selected' : ''}>${index + 1}조${answeredTeams.has(index) ? ' (완료)' : ''}</option>`).join('')}
             </select>
           </div>
           <button class="judge correct" data-result="correct" type="button">정답 +스킬</button>
@@ -366,6 +372,8 @@ function renderSelection() {
       }
       round = nextRound
       skillsUsed.clear()
+      answeredTeams.clear()
+      judgeTeamIndex = -1
       currentTeamIndex = 0
       selectionsInTeam = 0
       renderSelection()
@@ -398,24 +406,15 @@ function renderSelection() {
   })
 
   document.querySelector('.judge-team-select').addEventListener('change', (event) => {
-    judgeTeamIndex = Number(event.target.value)
+    setTurnTeam(Number(event.target.value))
   })
 
-  document.querySelectorAll('.judge-team-select').forEach((select) => {
-    select.addEventListener('change', () => {
-      judgeTeamIndex = Number(select.value)
-      document.querySelectorAll('.teacher-team').forEach((card, index) => {
-        card.classList.toggle('current', index === judgeTeamIndex)
-      })
-    })
-  })
-
-  document.querySelector('.reset-class').addEventListener('click', resetForNewClass)
+  document.querySelector('.reset-class').addEventListener('click', openResetDialog)
 
   document.querySelectorAll('.teacher-team').forEach((card, index) => {
     card.addEventListener('click', (event) => {
       if (event.target.closest('.team-skill, .skill-target')) return
-      syncJudgeTeam(index)
+      setTurnTeam(index)
       teacherPanelOpen = true
     })
   })
@@ -427,9 +426,6 @@ let openQuestion = (key) => {
   const number = Number(numberText)
   const field = fields.find((item) => item.id === fieldId)
   const [question, options, answerIndex, hint] = questions[fieldId][number - 1]
-  const team = currentTeam()
-  syncJudgeTeam(team)
-  const canHint = Boolean(hint) && teamSkills[team] === '현자의 속삭임'
 
   const overlay = document.createElement('div')
   overlay.className = 'quiz-overlay'
@@ -437,21 +433,23 @@ let openQuestion = (key) => {
     <article class="quiz-card" style="--accent:${field.accent}">
       <img class="card-art" src="${field.card}" alt="${field.name} 퀴즈 카드">
       <div class="quiz-content">
-        <div class="quiz-meta"><span>${field.name} ${number}번</span><strong class="quiz-team">${team + 1}조 문제</strong></div>
+        <div class="quiz-meta"><span>${field.name} ${number}번</span><strong class="quiz-team"></strong></div>
         <h1 class="${question.length > 60 ? 'very-long' : question.length > 35 ? 'long' : ''}">${question}</h1>
         <div class="answer-grid">
           ${options.map((option, index) => `<button class="answer-button" data-answer="${index}">${index + 1}. ${option}</button>`).join('')}
         </div>
         <p class="quiz-notice" hidden></p>
-        ${canHint ? `<button class="hint-button" type="button">💡 현자의 속삭임 · 힌트 보기</button><p class="hint-text" hidden>${hint}</p>` : ''}
+        ${hint ? `<button class="hint-button" type="button" hidden>💡 현자의 속삭임 · 힌트 보기</button><p class="hint-text" hidden>${hint}</p>` : ''}
         <button class="close-button" type="button">뒤로 가기</button>
       </div>
     </article>
   `
   document.body.appendChild(overlay)
+  refreshQuizCard()
 
   overlay.querySelector('.hint-button')?.addEventListener('click', (event) => {
     event.currentTarget.hidden = true
+    overlay.dataset.hintShown = 'true'
     overlay.querySelector('.hint-text').hidden = false
   })
 
@@ -459,19 +457,33 @@ let openQuestion = (key) => {
     button.addEventListener('click', () => {
       if (overlay.dataset.answered) return
       const notice = overlay.querySelector('.quiz-notice')
-      if (needsTarget(team)) {
-        notice.textContent = `${team + 1}조는 ${teamSkills[team]} 스킬의 대상 모둠을 교사용 점수판에서 먼저 고르세요.`
+      const team = judgeTeamIndex
+      const warning = team < 0
+        ? '교사용 점수판에서 답할 모둠을 먼저 고르세요.'
+        : answeredTeams.has(team)
+          ? `${team + 1}조는 이번 라운드에 이미 문제를 풀었어요. 답할 모둠을 다시 고르세요.`
+          : needsTarget(team)
+            ? `${team + 1}조는 ${teamSkills[team]} 스킬의 대상 모둠을 교사용 점수판에서 먼저 고르세요.`
+            : ''
+      if (warning) {
+        notice.textContent = warning
         notice.className = 'quiz-notice warn'
         notice.hidden = false
         return
       }
       overlay.dataset.answered = 'true'
+      overlay.dataset.team = String(team)
+      refreshQuizCard()
       const selected = Number(button.dataset.answer)
       const correct = selected === answerIndex
 
-      syncJudgeTeam(team)
       const before = scores[team]
       applyTeacherResult(correct ? 'correct' : 'wrong')
+      undoHistory[undoHistory.length - 1].question = { key, team }
+      answeredTeams.add(team)
+      used.add(key)
+      saveUsed()
+      renderSelection()
       const change = scores[team] - before
       notice.textContent = `${team + 1}조 ${change > 0 ? '+' : ''}${change}점 반영됨`
       notice.className = `quiz-notice ${correct ? 'good' : 'bad'}`
@@ -481,7 +493,6 @@ let openQuestion = (key) => {
       overlay.querySelector(`[data-answer="${answerIndex}"]`).classList.add('correct')
       if (!correct) button.classList.add('wrong')
 
-      used.add(key)
       const closeButton = overlay.querySelector('.close-button')
       closeButton.textContent = correct ? '정답 · 뒤로 가기' : '오답 · 뒤로 가기'
       closeButton.className = `close-button ${correct ? 'success' : 'failure'}`
@@ -491,25 +502,20 @@ let openQuestion = (key) => {
   overlay.querySelector('.close-button').addEventListener('click', () => {
     overlay.remove()
     if (!overlay.dataset.answered) return
-    selectionsInTeam += 1
+    judgeTeamIndex = -1
 
-    if (selectionsInTeam >= 2) {
-      selectionsInTeam = 0
-      currentTeamIndex += 1
+    if (answeredTeams.size >= teamCount) {
+      round += 1
+      skillsUsed.clear()
+      answeredTeams.clear()
 
-      if (currentTeamIndex >= teamCount) {
-        currentTeamIndex = 0
-        round += 1
-        skillsUsed.clear()
-
-        if (round > 4) {
-          round = 4
-          showFinal()
-          return
-        }
-        enterCharRound(round)
+      if (round > 4) {
+        round = 4
+        showFinal()
         return
       }
+      enterCharRound(round)
+      return
     }
 
     renderSelection()
@@ -566,6 +572,10 @@ function showFinal() {
 
 function applyTeacherResult(result) {
   const team = judgeTeamIndex
+  if (result !== 'undo' && team < 0) {
+    window.alert('답할 모둠을 먼저 고르세요.')
+    return
+  }
 
   if (result === 'undo') {
     if (undoHistory.length === 0) return
@@ -574,6 +584,12 @@ function applyTeacherResult(result) {
     skillsUsed.clear()
     previous.skillsUsed.forEach((index) => skillsUsed.add(index))
     judgeTeamIndex = previous.judgeTeamIndex
+    if (previous.question) {
+      // 보기를 눌러 반영된 판정을 되돌리면 그 문제와 모둠 차례도 되살린다
+      used.delete(previous.question.key)
+      answeredTeams.delete(previous.question.team)
+      saveUsed()
+    }
     teacherPanelOpen = true
     renderSelection()
     return
@@ -629,19 +645,41 @@ function applyTeacherResult(result) {
   renderSelection()
 }
 
-function resetForNewClass() {
-  if (!window.confirm('모든 점수와 문제 선택 기록을 초기화하고 새 반을 시작할까요?')) return
+function openResetDialog() {
+  const dialog = document.createElement('div')
+  dialog.className = 'reset-dialog'
+  dialog.innerHTML = `
+    <div class="reset-box" role="dialog" aria-label="새 게임">
+      <h2>새 게임 시작</h2>
+      <button class="reset-option" data-reset="new" type="button"><b>새로운 반</b><span>점수·스킬·푼 문제를 모두 지우고 처음부터</span></button>
+      <button class="reset-option" data-reset="same" type="button"><b>같은 반 두 번째 게임</b><span>점수·스킬은 지우고, 이미 푼 문제는 그대로 막아 둡니다</span></button>
+      <button class="reset-cancel" type="button">취소</button>
+    </div>`
+  document.body.appendChild(dialog)
+  dialog.querySelector('.reset-cancel').addEventListener('click', () => dialog.remove())
+  dialog.querySelectorAll('[data-reset]').forEach((button) => {
+    button.addEventListener('click', () => {
+      dialog.remove()
+      resetGame(button.dataset.reset === 'new')
+    })
+  })
+}
 
+function resetGame(clearQuestions) {
   teamCount = 6
   round = 1
   currentTeamIndex = 0
   selectionsInTeam = 0
-  judgeTeamIndex = 0
+  judgeTeamIndex = -1
+  answeredTeams.clear()
   skillDecided = false
   lastResult = null
   activeQuestionKey = null
   undoHistory = []
-  used.clear()
+  if (clearQuestions) {
+    used.clear()
+    saveUsed()
+  }
   skillsUsed.clear()
   scores.length = 6
   scores.fill(0)
@@ -657,6 +695,26 @@ function resetForNewClass() {
 
 function needsTarget(team) {
   return ['저격', '흡수'].includes(teamSkills[team]) && !skillsUsed.has(team) && skillTargets[team] === ''
+}
+
+// 교사가 고른 모둠을 지금 문제를 풀 차례로 만든다
+function setTurnTeam(team) {
+  syncJudgeTeam(team)
+  refreshQuizCard()
+}
+
+// 열려 있는 문제 카드의 '몇 조 문제' 표시와 힌트 버튼을 지금 고른 모둠에 맞춘다
+function refreshQuizCard() {
+  const overlay = document.querySelector('.quiz-overlay')
+  if (!overlay) return
+  const team = overlay.dataset.answered ? Number(overlay.dataset.team) : judgeTeamIndex
+  const label = overlay.querySelector('.quiz-team')
+  label.textContent = team < 0 ? '답할 모둠 선택 필요' : `${team + 1}조 문제`
+  label.classList.toggle('empty', team < 0)
+  const hintButton = overlay.querySelector('.hint-button')
+  if (hintButton && !overlay.dataset.hintShown) {
+    hintButton.hidden = team < 0 || teamSkills[team] !== '현자의 속삭임'
+  }
 }
 
 function syncJudgeTeam(index) {

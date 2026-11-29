@@ -176,7 +176,7 @@ button { font-family: inherit; }
   border-radius: 12px;
   color: #222330;
   background: rgba(255, 255, 255, .94);
-  font-size: clamp(16px, 2vw, 21px);
+  font-size: clamp(19px, 2.4vw, 26px);
   font-weight: 800;
 }
 
@@ -562,3 +562,54 @@ button { font-family: inherit; }
 .quiz-notice.good { color: #18743a; background: #daf5df; }
 .quiz-notice.bad { color: #9d2828; background: #ffe2df; }
 .quiz-notice.warn { color: #7a4a00; background: #ffe9b0; }
+
+/* 답할 모둠 선택 / 풀이 완료 표시 */
+.quiz-team.empty { background: #b84e4e; }
+.teacher-team.answered { opacity: .72; }
+.team-title i { color: #8fe0a8; font-size: 12px; font-style: normal; }
+
+/* 새 게임 선택 창 */
+.reset-dialog {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 4, 14, .75);
+}
+.reset-box {
+  width: min(480px, 92vw);
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  border: 3px solid #ffd35a;
+  border-radius: 18px;
+  background: #171a36;
+}
+.reset-box h2 { margin: 0 0 4px; color: #ffd35a; }
+.reset-option {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  cursor: pointer;
+  text-align: left;
+  border: 2px solid #72789c;
+  border-radius: 12px;
+  color: #fff;
+  background: #282b4c;
+}
+.reset-option b { font-size: 20px; }
+.reset-option span { color: #bfc4dc; font-size: 14px; }
+.reset-option:hover { border-color: #ffd35a; }
+.reset-option[data-reset="new"]:hover { border-color: #e68a8a; }
+.reset-cancel {
+  height: 40px;
+  cursor: pointer;
+  border: 2px solid #72789c;
+  border-radius: 10px;
+  color: #fff;
+  background: transparent;
+  font-weight: 800;
+}
+
+.answer-button { word-break: keep-all; }
