@@ -647,3 +647,33 @@ button { font-family: inherit; }
 }
 .level-badge.easy { background: #2f9f64; }
 .level-badge.hard { background: #c0392b; }
+
+/* 최근 점수 기록 */
+.score-log {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #51577a;
+}
+.score-log strong { color: #ffd35a; font-size: 16px; }
+.score-log ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.score-log li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #171a36;
+  font-size: 13px;
+}
+.score-log li:first-child { border: 1px solid #ffd35a; }
+.score-log li.undone { opacity: .45; text-decoration: line-through; }
+.log-head { color: #bfc4dc; }
+.log-body { color: #fff; font-weight: 800; }
+.log-body .good { color: #6fdc8c; }
+.log-body .bad { color: #ff8a8a; }
+.log-empty { margin: 6px 0 0; color: #8a8fab; font-size: 13px; }

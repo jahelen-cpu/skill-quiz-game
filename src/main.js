@@ -93,6 +93,31 @@ let activeQuestionKey = null
 let judgeTeamIndex = -1 // 교사가 고른, 지금 답할 모둠 (-1: 아직 안 고름)
 let teacherPanelOpen = false
 let undoHistory = []
+// 최근 점수 기록 (새로운 기록이 앞)
+let scoreLog = []
+
+function describeChanges(before, team) {
+  const groups = new Map()
+  scores.forEach((value, index) => {
+    const diff = value - (before[index] ?? 0)
+    if (diff === 0 && index !== team) return
+    if (!groups.has(diff)) groups.set(diff, [])
+    groups.get(diff).push(index)
+  })
+  const own = [...groups.entries()].find(([, teams]) => teams.includes(team))
+  const rest = [...groups.entries()].filter(([diff]) => diff !== own?.[0])
+  const format = ([diff, teams]) => `${teams.map((t) => t + 1).join('·')}조 ${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${Math.abs(diff)}`
+  return [own, ...rest].filter(Boolean).map(format).join(', ')
+}
+
+function scoreLogHtml() {
+  if (scoreLog.length === 0) return '<p class="log-empty">아직 기록이 없어요.</p>'
+  return `<ol>${scoreLog.slice(0, 12).map((entry) => `
+    <li class="${entry.undone ? 'undone' : ''}">
+      <span class="log-head">${entry.round}R · ${entry.team + 1}조${entry.skill !== '선택 안함' ? ` · ${entry.skill}` : ''} · ${entry.source}</span>
+      <span class="log-body"><b class="${entry.correct ? 'good' : 'bad'}">${entry.correct ? '정답' : '오답'}</b> ${entry.changes}</span>
+    </li>`).join('')}</ol>`
+}
 
 // 캐릭터(스킬) 선택: 라운드마다 6장의 카드를 섞어 놓고 모둠이 한 장씩 뒤집는다
 const skillCards = [
@@ -344,6 +369,11 @@ function renderSelection() {
           <button class="judge undo" data-result="undo" type="button">↩ 되돌리기</button>
         </div>
 
+        <div class="score-log">
+          <strong>최근 점수 기록</strong>
+          ${scoreLogHtml()}
+        </div>
+
       </aside>
     </main>
   `
@@ -490,7 +520,8 @@ let openQuestion = (key) => {
       const correct = selected === answerIndex
 
       const before = scores[team]
-      applyTeacherResult(correct ? 'correct' : 'wrong')
+      const level = questionLevel(key)
+      applyTeacherResult(correct ? 'correct' : 'wrong', `${field.name} ${number}번(${level.name})`)
       undoHistory[undoHistory.length - 1].question = { key, team }
       answeredTeams.add(team)
       used.add(key)
@@ -582,7 +613,7 @@ function showFinal() {
   })
 }
 
-function applyTeacherResult(result) {
+function applyTeacherResult(result, source = '점수판 버튼') {
   const team = judgeTeamIndex
   if (result !== 'undo' && team < 0) {
     window.alert('답할 모둠을 먼저 고르세요.')
@@ -596,6 +627,8 @@ function applyTeacherResult(result) {
     skillsUsed.clear()
     previous.skillsUsed.forEach((index) => skillsUsed.add(index))
     judgeTeamIndex = previous.judgeTeamIndex
+    const lastEntry = scoreLog.find((entry) => !entry.undone)
+    if (lastEntry) lastEntry.undone = true
     if (previous.question) {
       // 보기를 눌러 반영된 판정을 되돌리면 그 문제와 모둠 차례도 되살린다
       used.delete(previous.question.key)
@@ -612,6 +645,7 @@ function applyTeacherResult(result) {
     skillsUsed: [...skillsUsed],
     judgeTeamIndex,
   })
+  const scoresBefore = [...scores]
 
   if (result === 'correct') {
     const base = activeQuestionKey ? questionLevel(activeQuestionKey).points : 10
@@ -653,6 +687,15 @@ function applyTeacherResult(result) {
     }
   }
 
+  scoreLog.unshift({
+    round,
+    team,
+    skill: teamSkills[team],
+    source,
+    correct: result === 'correct',
+    changes: describeChanges(scoresBefore, team),
+    undone: false,
+  })
   renderSelection()
 }
 
@@ -687,6 +730,7 @@ function resetGame(clearQuestions) {
   lastResult = null
   activeQuestionKey = null
   undoHistory = []
+  scoreLog = []
   if (clearQuestions) {
     used.clear()
     saveUsed()
