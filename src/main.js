@@ -712,7 +712,7 @@ function applyTeacherResult(result, source = '점수판 버튼') {
       }
       if (skill === '충격파') {
         for (let index = 0; index < teamCount; index += 1) {
-          if (index !== team) scores[index] -= 2
+          if (index !== team) scores[index] -= 3
         }
       }
       scores[team] += gained
